@@ -1,0 +1,171 @@
+# GD-Train-Collab
+
+This repo is a collaborator-facing package for large-scale multi-GPU experiments on:
+
+Important status:
+- this GitHub repo is the lightweight collaborator code/config package
+- OPD-style process metrics are already wired into `sdft` and `gdsdft` logging
+- large training data is not bundled in Git; see `data/README.md`
+- FSDP checkpoint saving is still under active debugging, so prefer short validation runs until that lands
+- math (`NuminaMath 100k`)
+- code (`Code 100k` source package; current filtered materialization yields `95,719` usable rows)
+- medical (`Medical QA 50k clean`)
+
+Supported training methods:
+- `sft`
+- `asft`
+- `sdft`
+- `gdsdft` main-comparison variants:
+  - `gdsdft_l06`
+  - `gdsdft_l08`
+  - `gdsdft_l12`
+- `gdsdft` detailed 10k lambda-sweep variants:
+  - `gdsdft_l04`
+  - `gdsdft_l06`
+  - `gdsdft_l08`
+  - `gdsdft_l10`
+  - `gdsdft_l12`
+  - `gdsdft_l14`
+
+Default hardware target:
+- single node
+- `16 x A800`
+- `bf16`
+- checkpoint every `50` optimizer steps
+
+## Quick Start
+
+```bash
+bash scripts/install_env.sh
+bash scripts/prepare_data_layout.sh
+bash scripts/materialize_all_derived_datasets.sh
+bash scripts/launch_main_experiments.sh
+```
+
+Or run all domains:
+
+```bash
+bash scripts/launch_full_suite.sh
+```
+
+For the detailed 10k lambda sweep on math/code at fixed `partial_ratio=0.5`:
+
+```bash
+bash scripts/launch_10k_lambda_sweep.sh
+```
+
+For the 10k partial-rate ablation on math/code with `lambda=0.8`, `max_prompt_length=1024`,
+`max_completion_length=1024`, and baseline comparisons (`sft`, `asft`, `sdft`):
+
+```bash
+bash scripts/launch_10k_partial_rate_sweep.sh
+```
+
+Useful overrides:
+- `PARTIAL_RATES="0.25 0.50 0.75"` to control the sweep grid
+- `DOMAINS="math code"` to choose domains
+- `MATERIALIZE_ONLY=1` to prepare datasets without launching training
+- `SKIP_BASELINES=1` or `SKIP_SWEEP=1` to run only one side of the ablation
+
+## Recommended Experiment Order
+
+1. Start Stage 1 main experiments first:
+   - domains: `math`, `code`
+   - methods: `sft`, `asft`, `sdft`, `gdsdft_l06`, `gdsdft_l08`, `gdsdft_l12`
+2. Then run Stage 2 main experiments:
+   - domains: `medical`
+   - methods: `sft`, `asft`, `sdft`, `gdsdft_l06`, `gdsdft_l08`, `gdsdft_l12`
+3. After the main runs are in flight, run the denser lambda study on cheaper data:
+   - domains: `math10k`, `code10k`
+   - fixed `partial_ratio=0.5`
+   - lambdas: `0.4 / 0.6 / 0.8 / 1.0 / 1.2 / 1.4`
+4. Then run the 10k partial-rate study:
+   - domains: `math10k`, `code10k`
+   - `partial_ratio in {0.25, 0.50, 0.75}`
+   - anchor method: `gdsdft_l08`
+
+This keeps the paper-facing main table small while moving the more detailed lambda analysis onto the cheaper 10k setting.
+
+## Main Experiment Checklist
+
+Use this order when you want the collaborator or another LLM to execute the runs directly.
+
+```bash
+cd /root/DualSDFT-collab
+
+# Put large checkpoints/artifacts on the larger disk.
+export CHECKPOINT_ROOT=/root/autodl-tmp/dualsdft_main/checkpoints
+export ARTIFACT_ROOT=/root/autodl-tmp/dualsdft_main/artifacts
+
+# Stage 1: start the paper-facing main experiments first.
+MAIN_METHODS="sft asft sdft gdsdft_l06 gdsdft_l08 gdsdft_l12" \
+STAGE1_DOMAINS="math code" \
+STAGE2_DOMAINS="" \
+bash scripts/launch_main_experiments.sh
+
+# Stage 2: start medical after math/code are already running or complete.
+MAIN_METHODS="sft asft sdft gdsdft_l06 gdsdft_l08 gdsdft_l12" \
+STAGE1_DOMAINS="medical" \
+STAGE2_DOMAINS="" \
+bash scripts/launch_main_experiments.sh
+
+# Stage 3: detailed lambda sweep on cheaper 10k data at fixed partial=0.5.
+CHECKPOINT_ROOT=/root/autodl-tmp/dualsdft_lambda10k/checkpoints \
+ARTIFACT_ROOT=/root/autodl-tmp/dualsdft_lambda10k/artifacts \
+DOMAINS="math code" \
+PARTIAL_RATIO="0.50" \
+SWEEP_METHODS="gdsdft_l04 gdsdft_l06 gdsdft_l08 gdsdft_l10 gdsdft_l12 gdsdft_l14" \
+bash scripts/launch_10k_lambda_sweep.sh
+
+# Stage 4: partial-rate sweep with lambda=0.8 as the anchor.
+CHECKPOINT_ROOT=/root/autodl-tmp/dualsdft_partial10k/checkpoints \
+ARTIFACT_ROOT=/root/autodl-tmp/dualsdft_partial10k/artifacts \
+DOMAINS="math code" \
+PARTIAL_RATES="0.25 0.50 0.75" \
+BASELINE_PARTIAL_RATIO="0.50" \
+SWEEP_METHOD="gdsdft_l08" \
+bash scripts/launch_10k_partial_rate_sweep.sh
+```
+
+## Collaborator / LLM Note
+
+If a collaborator or another LLM is executing this repo, ask them to:
+- run the blocks in `Main Experiment Checklist` in order
+- start with the full-data main experiments before any 10k ablations
+- keep large checkpoints and artifacts under `/root/autodl-tmp`
+- copy compact summaries such as `collect_results.csv`, report bundles, and key metric notes back into `/root` or the repo after each phase
+
+## Important Defaults
+
+- base model: `/root/autodl-tmp/qwen2.5-7b-instruct`
+- max prompt length: `2048`
+- max completion length: `4096`
+- partial rate: `0.5`
+- save every `50` steps
+- methods per domain:
+  - `sft`
+  - `asft`
+  - `sdft`
+  - `gdsdft_l06`
+  - `gdsdft_l08`
+  - `gdsdft_l12`
+
+## Materialized Data Snapshot
+
+- math dual training set: `100,000` rows at `data/derived/math_dual_100k/datasets/train_dual_numinamath_cot_100k_sdft_prefixhalf`
+- code dual training set: `95,719` rows at `data/derived/code_100k/datasets/train_dual_code_magicoder_prefixhalf`
+- medical clean dual training set: `50,000` rows at `data/derived/medical_clean_50k/datasets/train_dual_medmcqa_clean_50000_prefixhalf`
+- medical cleaning retained `74,261 / 100,000` candidates before deterministic downsampling to `50,000`
+
+If `Qwen/Qwen3-4B` is not already downloaded locally during code materialization, set `TOKENIZER_MODEL_NAME` to any compatible local tokenizer path.
+
+## Repo Status
+
+This initial scaffold includes:
+- standalone copies of the current training/eval code
+- 16-GPU launchers for SFT/ASFT/SDFT/GD-SDFT
+- dataset packaging and extraction helpers
+- result collection/table generation scaffolding
+
+Data package materialization is driven by the manifests in `data/manifests/`.
+The collaborator is expected to clone this repo, place the large local datasets into the paths described in `data/README.md`, and then run the launch scripts.

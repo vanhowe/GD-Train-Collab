@@ -1,0 +1,23 @@
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.swp
+.env
+.venv/
+venv/
+artifacts/**
+checkpoints/**
+logs/**
+wandb/**
+.cache/
+*.log
+*.csv
+*.tsv
+*.json.tmp
+
+# Large local data should stay out of Git
+data/derived/**
+data/packages/*/train/**
+data/packages/*/train_dual*/**
+!data/packages/math/eval/**
