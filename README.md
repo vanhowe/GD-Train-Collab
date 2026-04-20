@@ -6,7 +6,8 @@ Important status:
 - this GitHub repo is the lightweight collaborator code/config package
 - OPD-style process metrics are already wired into `sdft` and `gdsdft` logging
 - large training data is not bundled in Git; see `data/README.md`
-- FSDP checkpoint saving is still under active debugging, so prefer short validation runs until that lands
+- the currently validated FSDP checkpoint path is `FULL_STATE_DICT` + model-only checkpoints
+- sharded FSDP optimizer-state saving is still under debugging, so the launchers default to model-only checkpoints for stability
 - math (`NuminaMath 100k`)
 - code (`Code 100k` source package; current filtered materialization yields `95,719` usable rows)
 - medical (`Medical QA 50k clean`)
@@ -66,6 +67,30 @@ Useful overrides:
 - `DOMAINS="math code"` to choose domains
 - `MATERIALIZE_ONLY=1` to prepare datasets without launching training
 - `SKIP_BASELINES=1` or `SKIP_SWEEP=1` to run only one side of the ablation
+- `LATEST_CHECKPOINT_KEEP_OPTIMIZER=1` to opt back into optimizer-state checkpoints while FSDP debugging continues
+
+## Verified Collaborator Bootstrap
+
+This path was re-validated on a fresh GitHub clone on `2026-04-21`:
+
+```bash
+source /etc/network_turbo
+git clone https://github.com/vanhowe/GD-Train-Collab.git
+cd GD-Train-Collab
+
+python scripts/package_local_assets.py --repo-root "$PWD"
+python scripts/validate_assets.py --manifest data/manifests/assets.json --root "$PWD"
+bash scripts/materialize_math_10k.sh
+MODEL_NAME=/root/autodl-tmp/qwen2.5-7b-instruct \
+TOKENIZER_MODEL_NAME=/root/autodl-tmp/qwen2.5-7b-instruct \
+bash scripts/materialize_code_10k.sh
+```
+
+What this fresh-clone validation confirmed:
+- the packaged local-asset copy step works from the existing raw data locations
+- `validate_assets.py` passes after the asset copy
+- `materialize_math_10k.sh` successfully rebuilt the 10k dual math dataset
+- `materialize_code_10k.sh` successfully rebuilt the 10k dual code dataset using the local Qwen2.5 tokenizer
 
 ## Recommended Experiment Order
 
@@ -134,6 +159,7 @@ If a collaborator or another LLM is executing this repo, ask them to:
 - start with the full-data main experiments before any 10k ablations
 - keep large checkpoints and artifacts under `/root/autodl-tmp`
 - copy compact summaries such as `collect_results.csv`, report bundles, and key metric notes back into `/root` or the repo after each phase
+- if FSDP save stability is the priority, stay with the default launcher behavior (`FULL_STATE_DICT` + model-only checkpoints)
 
 ## Important Defaults
 

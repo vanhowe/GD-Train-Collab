@@ -3670,10 +3670,94 @@ class DistilTrainer(BaseTrainer):
                 continue
             self._strip_checkpoint_training_state(checkpoint_dir)
 
+    def _use_custom_fsdp_sharded_save(self) -> bool:
+        if not self.is_fsdp_enabled:
+            return False
+        if os.environ.get("OVSDFT_FSDP_SHARDED_SAFE_SAVE", "1") != "1":
+            return False
+        fsdp_plugin = getattr(self.accelerator.state, "fsdp_plugin", None)
+        if fsdp_plugin is None:
+            return False
+        return "SHARDED_STATE_DICT" in str(fsdp_plugin.state_dict_type)
+
+    def _save_fsdp_sharded_state(self, output_dir: str, include_optimizer: bool) -> None:
+        import warnings
+
+        import torch.distributed.checkpoint as dist_cp
+        from accelerate.utils.fsdp_utils import FSDP_MODEL_NAME, _get_model_state_dict, _prepare_sd_options
+        from torch.distributed.checkpoint.default_planner import DefaultSavePlanner
+        from torch.distributed.checkpoint.filesystem import FileSystemWriter, SerializationFormat
+        from torch.distributed.fsdp.fully_sharded_data_parallel import StateDictType
+        from transformers.trainer import reissue_pt_warnings
+
+        fsdp_plugin = self.accelerator.state.fsdp_plugin
+        include_optimizer = include_optimizer and os.environ.get("OVSDFT_FSDP_SKIP_OPTIMIZER_SAVE", "0") != "1"
+        writer_kwargs = {
+            "serialization_format": SerializationFormat.SAFETENSORS,
+            "thread_count": 1,
+        }
+        if os.environ.get("OVSDFT_FSDP_SINGLE_FILE_PER_RANK", "1") != "1":
+            writer_kwargs["single_file_per_rank"] = False
+
+        ctx = (
+            FSDP.state_dict_type(
+                self.model,
+                fsdp_plugin.state_dict_type,
+                fsdp_plugin.state_dict_config,
+                fsdp_plugin.optim_state_dict_config,
+            )
+            if fsdp_plugin.fsdp_version == 1
+            else nullcontext()
+        )
+        sd_options = _prepare_sd_options(fsdp_plugin)
+
+        self.accelerator.wait_for_everyone()
+        with ctx:
+            model_state = _get_model_state_dict(self.model, adapter_only=False, sd_options=sd_options)
+            model_dir = os.path.join(output_dir, f"{FSDP_MODEL_NAME}_0")
+            os.makedirs(model_dir, exist_ok=True)
+            self._log_osdft_debug(
+                f"custom sharded save model -> {model_dir} format=safetensors include_optimizer={include_optimizer}"
+            )
+            dist_cp.save(
+                state_dict={"model": model_state},
+                storage_writer=dist_cp.FileSystemWriter(model_dir, **writer_kwargs),
+                planner=DefaultSavePlanner(),
+            )
+
+            if include_optimizer:
+                if fsdp_plugin.fsdp_version == 2:
+                    from torch.distributed.checkpoint.state_dict import get_optimizer_state_dict
+
+                    optimizer_state = get_optimizer_state_dict(self.model, self.optimizer, options=sd_options)
+                else:
+                    optimizer_state = FSDP.optim_state_dict(self.model, self.optimizer)
+
+                optimizer_dir = os.path.join(output_dir, "optimizer_0")
+                os.makedirs(optimizer_dir, exist_ok=True)
+                self._log_osdft_debug(
+                    f"custom sharded save optimizer -> {optimizer_dir} format=safetensors"
+                )
+                dist_cp.save(
+                    state_dict={"optimizer": optimizer_state},
+                    storage_writer=dist_cp.FileSystemWriter(optimizer_dir, **writer_kwargs),
+                    planner=DefaultSavePlanner(),
+                )
+
+        if self.args.should_save:
+            with warnings.catch_warnings(record=True) as caught_warnings:
+                torch.save(self.lr_scheduler.state_dict(), os.path.join(output_dir, SCHEDULER_NAME))
+            reissue_pt_warnings(caught_warnings)
+        self.accelerator.wait_for_everyone()
+
     def save_model(self, output_dir: Optional[str] = None, _internal_call: bool = False):
+        custom_fsdp_sharded_save = self._use_custom_fsdp_sharded_save()
         if (
             self.is_fsdp_enabled
-            and os.environ.get("OVSDFT_FSDP_CONFIG_ONLY_SAVE", "0") == "1"
+            and (
+                custom_fsdp_sharded_save
+                or os.environ.get("OVSDFT_FSDP_CONFIG_ONLY_SAVE", "0") == "1"
+            )
         ):
             output_dir = output_dir if output_dir is not None else self.args.output_dir
             self._log_osdft_debug(
@@ -3747,6 +3831,8 @@ class DistilTrainer(BaseTrainer):
                 ):
                     self._log_osdft_debug(f"config_only save data_collator.tokenizer -> {output_dir}")
                     self.data_collator.tokenizer.save_pretrained(output_dir)
+            if custom_fsdp_sharded_save and self.args.save_only_model:
+                self._save_fsdp_sharded_state(output_dir, include_optimizer=False)
             self._log_osdft_debug(
                 f"exit save_model config_only output_dir={output_dir} internal_call={_internal_call}"
             )
@@ -3790,6 +3876,12 @@ class DistilTrainer(BaseTrainer):
 
     def _save_optimizer_and_scheduler(self, output_dir):
         self._log_osdft_debug(f"enter _save_optimizer_and_scheduler output_dir={output_dir}")
+        if self._use_custom_fsdp_sharded_save():
+            self._save_fsdp_sharded_state(output_dir, include_optimizer=True)
+            self._log_osdft_debug(
+                f"exit _save_optimizer_and_scheduler output_dir={output_dir} (custom sharded safetensors)"
+            )
+            return
         if (
             self.is_fsdp_enabled
             and os.environ.get("OVSDFT_FSDP_CONFIG_ONLY_SAVE", "0") == "1"

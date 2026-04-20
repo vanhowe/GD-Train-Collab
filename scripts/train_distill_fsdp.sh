@@ -34,9 +34,16 @@ fi
 export CUDA_VISIBLE_DEVICES
 export OMP_NUM_THREADS
 export WANDB_MODE=${WANDB_MODE:-offline}
-export FSDP_STATE_DICT_TYPE=${FSDP_STATE_DICT_TYPE:-SHARDED_STATE_DICT}
+export FSDP_STATE_DICT_TYPE=${FSDP_STATE_DICT_TYPE:-FULL_STATE_DICT}
 export OVSDFT_FSDP_SYNC_OFFLOAD_CPU=${OVSDFT_FSDP_SYNC_OFFLOAD_CPU:-1}
 export OVSDFT_FSDP_CONFIG_ONLY_SAVE=${OVSDFT_FSDP_CONFIG_ONLY_SAVE:-0}
+LATEST_CHECKPOINT_KEEP_OPTIMIZER=${LATEST_CHECKPOINT_KEEP_OPTIMIZER:-0}
+CHECKPOINT_MODE_ARG=()
+if [[ "$LATEST_CHECKPOINT_KEEP_OPTIMIZER" == "1" ]]; then
+  CHECKPOINT_MODE_ARG=(--latest_checkpoint_keep_optimizer)
+else
+  CHECKPOINT_MODE_ARG=(--no_latest_checkpoint_keep_optimizer)
+fi
 unset PYTORCH_CUDA_ALLOC_CONF || true
 
 nvidia-smi --query-gpu=timestamp,index,memory.used,memory.total,utilization.gpu,utilization.memory \
@@ -70,5 +77,6 @@ python -m torch.distributed.run \
   --report_to "$REPORT_TO" \
   --fsdp "$FSDP_MODE" \
   --fsdp_transformer_layer_cls_to_wrap "$FSDP_LAYER_CLS" \
+  "${CHECKPOINT_MODE_ARG[@]}" \
   ${DISTILL_FLAGS:-} \
   "${RESUME_ARGS[@]}" 2>&1 | tee "$TRAIN_LOG"

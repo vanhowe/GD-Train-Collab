@@ -33,7 +33,14 @@ fi
 export CUDA_VISIBLE_DEVICES
 export OMP_NUM_THREADS
 export WANDB_MODE=${WANDB_MODE:-offline}
-export FSDP_STATE_DICT_TYPE=${FSDP_STATE_DICT_TYPE:-SHARDED_STATE_DICT}
+export FSDP_STATE_DICT_TYPE=${FSDP_STATE_DICT_TYPE:-FULL_STATE_DICT}
+LATEST_CHECKPOINT_KEEP_OPTIMIZER=${LATEST_CHECKPOINT_KEEP_OPTIMIZER:-0}
+CHECKPOINT_MODE_ARG=()
+if [[ "$LATEST_CHECKPOINT_KEEP_OPTIMIZER" == "1" ]]; then
+  CHECKPOINT_MODE_ARG=(--latest_checkpoint_keep_optimizer)
+else
+  CHECKPOINT_MODE_ARG=(--no_latest_checkpoint_keep_optimizer)
+fi
 
 python -m torch.distributed.run \
   --nproc_per_node="$NUM_GPUS" \
@@ -56,4 +63,5 @@ python -m torch.distributed.run \
   --seed "$SEED" \
   --fsdp "$FSDP_MODE" \
   --fsdp_transformer_layer_cls_to_wrap "$FSDP_LAYER_CLS" \
+  "${CHECKPOINT_MODE_ARG[@]}" \
   "${RESUME_ARGS[@]}" 2>&1 | tee "$TRAIN_LOG"
