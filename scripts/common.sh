@@ -71,3 +71,63 @@ prepare_eval_model() {
 timestamp_utc() {
   date -u +%Y%m%d_%H%M%S
 }
+
+disk_free_gib() {
+  local target_path="$1"
+  python - "$target_path" <<'PY'
+import shutil
+import sys
+from pathlib import Path
+
+target = Path(sys.argv[1]).resolve()
+probe = target
+while not probe.exists():
+    if probe.parent == probe:
+        raise FileNotFoundError(target)
+    probe = probe.parent
+usage = shutil.disk_usage(probe)
+print(usage.free / (1 << 30))
+PY
+}
+
+apply_fsdp_checkpoint_guard() {
+  local target_path="$1"
+  local min_free_gib="${OVSDFT_FSDP_MIN_FREE_GB_FOR_OPTIMIZER_SAVE:-40}"
+  local free_gib
+  free_gib="$(disk_free_gib "$target_path")"
+
+  echo "[checkpoint-guard] free_gib=${free_gib} target=${target_path}" >&2
+  if [[ "${LATEST_CHECKPOINT_KEEP_OPTIMIZER:-0}" != "1" ]]; then
+    return 0
+  fi
+
+  if python - "$free_gib" "$min_free_gib" <<'PY'
+import sys
+free_gib = float(sys.argv[1])
+min_free_gib = float(sys.argv[2])
+raise SystemExit(0 if free_gib < min_free_gib else 1)
+PY
+  then
+    echo "[checkpoint-guard] disabling optimizer-state checkpointing because free disk ${free_gib} GiB < required ${min_free_gib} GiB" >&2
+    LATEST_CHECKPOINT_KEEP_OPTIMIZER=0
+  fi
+}
+
+ensure_gpu_count_or_exit() {
+  local expected_gpus="$1"
+  local visible_devices="${CUDA_VISIBLE_DEVICES:-}"
+  local detected_gpus
+  detected_gpus="$(
+    python - <<'PY'
+import torch
+print(torch.cuda.device_count())
+PY
+  )"
+
+  if [[ "$detected_gpus" -lt "$expected_gpus" ]]; then
+    echo "[gpu-check] expected at least ${expected_gpus} visible GPUs, found ${detected_gpus}. CUDA_VISIBLE_DEVICES=${visible_devices:-<unset>}" >&2
+    return 1
+  fi
+
+  echo "[gpu-check] detected ${detected_gpus} visible GPUs (need ${expected_gpus})" >&2
+}

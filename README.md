@@ -73,6 +73,44 @@ Useful overrides:
 - `SKIP_BASELINES=1` or `SKIP_SWEEP=1` to run only one side of the ablation
 - `LATEST_CHECKPOINT_KEEP_OPTIMIZER=1` to opt back into optimizer-state checkpoints while FSDP debugging continues
 
+## Portable Collaborator Handoff
+
+If the collaborator is not using this exact `/root` layout, use the portable runbook in
+`docs/COLLAB_SETUP_AND_RUNBOOK.md` and the agent-ready prompt in `docs/COLLAB_AGENT_PROMPT.md`.
+
+The short version is:
+
+```bash
+git clone https://github.com/vanhowe/GD-Train-Collab.git
+cd GD-Train-Collab
+
+# 1) Create the Python env from this repo.
+bash scripts/install_env.sh
+
+# 2) Download the base model from Hugging Face into any local path with enough disk.
+export MODEL_DIR=/path/to/models/Qwen2.5-7B-Instruct
+huggingface-cli download Qwen/Qwen2.5-7B-Instruct --local-dir "$MODEL_DIR"
+
+# 3) Point the repo to local model / checkpoint / artifact locations.
+export MODEL_NAME="$MODEL_DIR"
+export TOKENIZER_MODEL_NAME="$MODEL_DIR"
+export CHECKPOINT_ROOT=/path/to/checkpoints
+export ARTIFACT_ROOT=/path/to/artifacts
+
+# 4) Restore raw train data from GitHub chunk files, then materialize derived datasets.
+bash scripts/prepare_data_layout.sh
+bash scripts/materialize_all_derived_datasets.sh
+
+# 5) Launch experiments in the documented stage order.
+bash scripts/launch_main_experiments.sh
+```
+
+Important portability note:
+- do not assume `/root/autodl-tmp`; collaborators should set `MODEL_NAME`, `TOKENIZER_MODEL_NAME`,
+  `CHECKPOINT_ROOT`, and `ARTIFACT_ROOT` to machine-local paths with enough space
+- if the machine is not `16 x A800`, switch `HARDWARE_ENV` to a matching file such as
+  `configs/hardware/a800x2.env`, or create a similar env file for the target node
+
 ## Verified Collaborator Bootstrap
 
 This path was re-validated on a fresh GitHub clone on `2026-04-21`:

@@ -30,11 +30,23 @@ def parse_args():
     parser.add_argument("--resume_from_checkpoint", type=str, default=None, help="Optional checkpoint to resume from")
     parser.add_argument("--fsdp", type=str, default=None, help='FSDP mode string, e.g. "full_shard auto_wrap"')
     parser.add_argument(
+        "--latest_checkpoint_keep_optimizer",
+        action="store_true",
+        help="Accepted for launcher compatibility; SFT smoke runs currently save model-only checkpoints.",
+    )
+    parser.add_argument(
+        "--no_latest_checkpoint_keep_optimizer",
+        dest="latest_checkpoint_keep_optimizer",
+        action="store_false",
+        help="Accepted for launcher compatibility; no-op because SFT runs save model-only checkpoints.",
+    )
+    parser.add_argument(
         "--fsdp_transformer_layer_cls_to_wrap",
         type=str,
         default=None,
         help="Transformer block class name for FSDP auto wrapping, e.g. Qwen3DecoderLayer",
     )
+    parser.set_defaults(latest_checkpoint_keep_optimizer=False)
     return parser.parse_args()
 
 

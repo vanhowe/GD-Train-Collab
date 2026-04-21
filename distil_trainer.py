@@ -3670,6 +3670,26 @@ class DistilTrainer(BaseTrainer):
                 continue
             self._strip_checkpoint_training_state(checkpoint_dir)
 
+    def _fsdp_optimizer_save_guard(self, output_dir: str) -> tuple[bool, dict[str, float]]:
+        if not self.is_fsdp_enabled:
+            return False, {}
+        if os.environ.get("OVSDFT_FSDP_ENFORCE_OPTIMIZER_DISK_GUARD", "1") != "1":
+            return False, {}
+
+        free_bytes = shutil.disk_usage(output_dir).free
+        min_free_gib = float(os.environ.get("OVSDFT_FSDP_MIN_FREE_GB_FOR_OPTIMIZER_SAVE", "40"))
+        min_free_bytes = int(min_free_gib * (1 << 30))
+        if free_bytes >= min_free_bytes:
+            return False, {
+                "free_gib": free_bytes / (1 << 30),
+                "min_free_gib": min_free_gib,
+            }
+
+        return True, {
+            "free_gib": free_bytes / (1 << 30),
+            "min_free_gib": min_free_gib,
+        }
+
     def _use_custom_fsdp_sharded_save(self) -> bool:
         if not self.is_fsdp_enabled:
             return False
@@ -3876,6 +3896,30 @@ class DistilTrainer(BaseTrainer):
 
     def _save_optimizer_and_scheduler(self, output_dir):
         self._log_osdft_debug(f"enter _save_optimizer_and_scheduler output_dir={output_dir}")
+        should_skip_optimizer_state, guard_info = self._fsdp_optimizer_save_guard(output_dir)
+        if should_skip_optimizer_state:
+            marker = {
+                "reason": "low_disk_headroom",
+                "output_dir": output_dir,
+                "free_gib": round(guard_info["free_gib"], 3),
+                "min_free_gib": round(guard_info["min_free_gib"], 3),
+                "timestamp": int(time.time()),
+            }
+            if self.args.should_save:
+                marker_path = Path(output_dir) / "optimizer_state_skipped.json"
+                marker_path.write_text(json.dumps(marker, indent=2) + "\n", encoding="utf-8")
+            logger.warning(
+                "Skipping FSDP optimizer/scheduler checkpoint save for %s because free disk is %.2f GiB, below the %.2f GiB guard.",
+                output_dir,
+                guard_info["free_gib"],
+                guard_info["min_free_gib"],
+            )
+            self._log_osdft_debug(
+                "skip _save_optimizer_and_scheduler output_dir="
+                f"{output_dir} reason=low_disk_headroom free_gib={guard_info['free_gib']:.3f} "
+                f"min_free_gib={guard_info['min_free_gib']:.3f}"
+            )
+            return
         if self._use_custom_fsdp_sharded_save():
             self._save_fsdp_sharded_state(output_dir, include_optimizer=True)
             self._log_osdft_debug(
