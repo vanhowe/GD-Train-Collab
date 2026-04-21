@@ -7,6 +7,14 @@ OUTPUT_ROOT=${OUTPUT_ROOT:-$ROOT_DIR/data/derived/math_dual_10k}
 LIMIT=${LIMIT:-10000}
 PARTIAL_RATIO=${PARTIAL_RATIO:-0.5}
 
+if [[ ! -f "$INPUT_JSONL" && "$INPUT_JSONL" == "$ROOT_DIR/"* ]]; then
+  python "$ROOT_DIR/scripts/restore_github_chunks.py" \
+    --root "$ROOT_DIR" \
+    --manifest "$ROOT_DIR/data/manifests/github_chunks.json" \
+    --only "${INPUT_JSONL#$ROOT_DIR/}" \
+    --quiet
+fi
+
 RAW_DIR="$OUTPUT_ROOT/raw"
 SOURCE_BASENAME="$(basename "$INPUT_JSONL" .jsonl)"
 SUBSET_JSONL="$RAW_DIR/${SOURCE_BASENAME}_${LIMIT}.jsonl"

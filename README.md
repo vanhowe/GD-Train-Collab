@@ -6,6 +6,7 @@ Important status:
 - this GitHub repo is the lightweight collaborator code/config package
 - OPD-style process metrics are already wired into `sdft` and `gdsdft` logging
 - large training data is not bundled in Git; see `data/README.md`
+- the three raw training datasets can now be shipped as GitHub-safe chunk files and restored locally via `bash scripts/prepare_data_layout.sh`
 - the currently validated FSDP checkpoint path is `FULL_STATE_DICT` + model-only checkpoints
 - sharded FSDP optimizer-state saving is still under debugging, so the launchers default to model-only checkpoints for stability
 - math (`NuminaMath 100k`)
@@ -43,6 +44,9 @@ bash scripts/materialize_all_derived_datasets.sh
 bash scripts/launch_main_experiments.sh
 ```
 
+`prepare_data_layout.sh` now restores any tracked raw-train chunk bundles from `data/github_chunks/`
+before validating the package layout.
+
 Or run all domains:
 
 ```bash
@@ -78,8 +82,7 @@ source /etc/network_turbo
 git clone https://github.com/vanhowe/GD-Train-Collab.git
 cd GD-Train-Collab
 
-python scripts/package_local_assets.py --repo-root "$PWD"
-python scripts/validate_assets.py --manifest data/manifests/assets.json --root "$PWD"
+bash scripts/prepare_data_layout.sh
 bash scripts/materialize_math_10k.sh
 MODEL_NAME=/root/autodl-tmp/qwen2.5-7b-instruct \
 TOKENIZER_MODEL_NAME=/root/autodl-tmp/qwen2.5-7b-instruct \
@@ -87,10 +90,11 @@ bash scripts/materialize_code_10k.sh
 ```
 
 What this fresh-clone validation confirmed:
-- the packaged local-asset copy step works from the existing raw data locations
-- `validate_assets.py` passes after the asset copy
+- `prepare_data_layout.sh` restores the raw-train JSONL files from the checked-in chunk bundles
+- `validate_assets.py` passes after the chunk restore
 - `materialize_math_10k.sh` successfully rebuilt the 10k dual math dataset
 - `materialize_code_10k.sh` successfully rebuilt the 10k dual code dataset using the local Qwen2.5 tokenizer
+- local `package_local_assets.py` remains available when you want to refresh the repo from the canonical raw-data locations
 
 ## Recommended Experiment Order
 
@@ -192,6 +196,9 @@ This initial scaffold includes:
 - 16-GPU launchers for SFT/ASFT/SDFT/GD-SDFT
 - dataset packaging and extraction helpers
 - result collection/table generation scaffolding
+- GitHub-safe raw-data chunk bundles for math/code/medical train inputs
 
 Data package materialization is driven by the manifests in `data/manifests/`.
-The collaborator is expected to clone this repo, place the large local datasets into the paths described in `data/README.md`, and then run the launch scripts.
+The collaborator can now clone this repo, run `bash scripts/prepare_data_layout.sh` to restore the raw train inputs from
+the checked-in chunk bundles, and then run the launch scripts. `python scripts/package_local_assets.py` remains the
+faster refresh path on machines that already hold the canonical local datasets.

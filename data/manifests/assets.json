@@ -1,4 +1,5 @@
 {
+  "github_chunk_manifest": "data/manifests/github_chunks.json",
   "expected_packages": {
     "math": {
       "train_raw": "data/packages/math/train/numinamath_cot_100k_sdft.jsonl",

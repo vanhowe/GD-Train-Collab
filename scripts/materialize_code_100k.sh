@@ -14,6 +14,14 @@ MAX_TOTAL_TOKENS=${MAX_TOTAL_TOKENS:-6144}
 LOCAL_CACHE_FALLBACK=${LOCAL_CACHE_FALLBACK:-/root/autodl-tmp/root-relocated/cache/huggingface/hub/datasets--ise-uiuc--Magicoder-Evol-Instruct-110K/snapshots/b0079beaa0361d82412520b873715bee59cc7dd4/data-evol_instruct-decontaminated.jsonl}
 LOCAL_TOKENIZER_FALLBACK=${LOCAL_TOKENIZER_FALLBACK:-/root/autodl-tmp/qwen2.5-7b-instruct}
 
+if [[ ! -f "$INPUT_JSONL" && "$INPUT_JSONL" == "$ROOT_DIR/"* ]]; then
+  python "$ROOT_DIR/scripts/restore_github_chunks.py" \
+    --root "$ROOT_DIR" \
+    --manifest "$ROOT_DIR/data/manifests/github_chunks.json" \
+    --only "${INPUT_JSONL#$ROOT_DIR/}" \
+    --quiet
+fi
+
 if [[ ! -e "$TOKENIZER_MODEL_NAME" && "$TOKENIZER_MODEL_NAME" == "Qwen/Qwen3-4B" && -d "$LOCAL_TOKENIZER_FALLBACK" ]]; then
   echo "[materialize_code_100k] tokenizer fallback: using local tokenizer at $LOCAL_TOKENIZER_FALLBACK for length filtering"
   TOKENIZER_MODEL_NAME="$LOCAL_TOKENIZER_FALLBACK"
