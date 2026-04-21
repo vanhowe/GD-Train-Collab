@@ -75,8 +75,11 @@ Useful overrides:
 
 ## Portable Collaborator Handoff
 
-If the collaborator is not using this exact `/root` layout, use the portable runbook in
-`docs/COLLAB_SETUP_AND_RUNBOOK.md` and the agent-ready prompt in `docs/COLLAB_AGENT_PROMPT.md`.
+If the collaborator is not using this exact `/root` layout, start from these three handoff files:
+
+- `docs/COLLAB_SETUP_AND_RUNBOOK.md` for the portable step-by-step bootstrap and experiment order
+- `docs/COLLAB_AGENT_PROMPT.md` for Codex CLI / Claude Code style execution agents
+- `docs/COLLAB_CHECKLIST.md` for short progress reports and acceptance checkpoints
 
 The short version is:
 
