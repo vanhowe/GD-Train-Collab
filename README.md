@@ -73,6 +73,28 @@ Useful overrides:
 - `SKIP_BASELINES=1` or `SKIP_SWEEP=1` to run only one side of the ablation
 - `LATEST_CHECKPOINT_KEEP_OPTIMIZER=1` to opt back into optimizer-state checkpoints while FSDP debugging continues
 
+## Math Eval Benchmarks
+
+The repo now carries ASFT-aligned math benchmark JSONL files under:
+
+- `data/asft_math_data/eval_data/math500_eval.jsonl`
+- `data/asft_math_data/eval_data/minerva_math_eval.jsonl`
+- `data/asft_math_data/eval_data/olympiadbench_oe_to_maths_en_comp_eval.jsonl`
+- `data/asft_math_data/eval_data/aime_2024_eval.jsonl`
+- `data/asft_math_data/eval_data/amc_2023_eval.jsonl`
+
+`math500_eval.jsonl` is intentionally copied from the ASFT math eval source without modification.
+
+To evaluate a final export or the latest checkpoint from a run directory:
+
+```bash
+RUN_DIR=/path/to/checkpoint_run \
+RUN_NAME=my_run \
+bash scripts/run_math_eval_benchmarks.sh
+```
+
+The wrapper prefers `RUN_DIR/final` when it exists and otherwise falls back to the latest `checkpoint-*`.
+
 ## Portable Collaborator Handoff
 
 If the collaborator is not using this exact `/root` layout, start from these three handoff files:

@@ -24,6 +24,26 @@ latest_checkpoint() {
   find "$run_dir" -maxdepth 1 -type d -name 'checkpoint-*' | sort -V | tail -n 1
 }
 
+resolve_eval_model_path() {
+  local run_dir="$1"
+  local final_dir="$run_dir/final"
+  local latest_ckpt=""
+
+  if [[ -d "$final_dir" ]]; then
+    echo "$final_dir"
+    return 0
+  fi
+
+  latest_ckpt="$(latest_checkpoint "$run_dir" || true)"
+  if [[ -n "$latest_ckpt" ]]; then
+    echo "$latest_ckpt"
+    return 0
+  fi
+
+  echo "" >&2
+  return 1
+}
+
 prepare_eval_model() {
   local checkpoint_dir="$1"
   local export_dir="$2"

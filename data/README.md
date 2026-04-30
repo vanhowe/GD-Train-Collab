@@ -8,6 +8,7 @@ Included here:
 - `data/manifests/` asset manifests
 - `data/github_chunks/` raw train bundle parts for math/code/medical
 - small math eval datasets under `data/packages/math/eval`
+- ASFT-aligned math benchmark JSONL files under `data/asft_math_data/eval_data`
 - medical eval JSONL files under `data/packages/medical/eval`
 
 Expected local large-data layout on a training machine:
