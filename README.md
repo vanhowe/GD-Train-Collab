@@ -95,6 +95,19 @@ bash scripts/run_math_eval_benchmarks.sh
 
 The wrapper prefers `RUN_DIR/final` when it exists and otherwise falls back to the latest `checkpoint-*`.
 
+## Code Eval Benchmarks
+
+The repo now also carries code evaluation benchmarks directly under:
+
+- `data/packages/code/eval/humanevalplus_eval.jsonl`
+- `data/packages/code/eval/mbppplus_eval.jsonl`
+
+These files mirror the EvalPlus evaluation sets used by `eval_code.py`, so collaborators can run code evals
+without depending on a live EvalPlus dataset download at runtime.
+
+`eval_code.py` now checks these repo-local JSONL files first and only falls back to `evalplus.data`
+when the local files are missing.
+
 ## Portable Collaborator Handoff
 
 If the collaborator is not using this exact `/root` layout, start from these three handoff files:
