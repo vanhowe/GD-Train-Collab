@@ -8,6 +8,7 @@ Included here:
 - `data/manifests/` asset manifests
 - `data/github_chunks/` raw train bundle parts for math/code/medical
 - small math eval datasets under `data/packages/math/eval`
+- code eval datasets under `data/packages/code/eval`
 - ASFT-aligned math benchmark JSONL files under `data/asft_math_data/eval_data`
 - medical eval JSONL files under `data/packages/medical/eval`
 
@@ -33,7 +34,7 @@ Validated fresh-clone path:
 
 What GitHub now carries directly:
 - all code/config/docs
-- math eval datasets and medical eval JSONL files
+- math eval datasets, code eval datasets, and medical eval JSONL files
 - raw math/code/medical train inputs as chunk files that are each kept below the GitHub hard per-file limit
 
 What still stays local:

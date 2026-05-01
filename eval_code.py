@@ -3,16 +3,12 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 from pathlib import Path
 
 import torch
 from transformers import AutoTokenizer
 from vllm import LLM, SamplingParams
-
-from evalplus.data import get_human_eval_plus, get_mbpp_plus
-
 
 CODE_SYSTEM_PROMPT = """You are a careful Python programmer. Solve the task and respond in the following format:
 <reasoning>
@@ -28,6 +24,11 @@ Do not include any text outside these tags."""
 
 CODE_BLOCK_RE = re.compile(r"```(?:python|py)?\s*(.*?)```", re.DOTALL | re.IGNORECASE)
 ANSWER_RE = re.compile(r"<answer>\s*(.*?)\s*</answer>", re.DOTALL | re.IGNORECASE)
+LOCAL_CODE_EVAL_ROOT = Path(__file__).resolve().parent / "data" / "packages" / "code" / "eval"
+LOCAL_DATASET_PATHS = {
+    "humaneval": LOCAL_CODE_EVAL_ROOT / "humanevalplus_eval.jsonl",
+    "mbpp": LOCAL_CODE_EVAL_ROOT / "mbppplus_eval.jsonl",
+}
 
 
 def normalize_text(text: str) -> str:
@@ -68,7 +69,38 @@ def build_mbpp_prompt(example: dict) -> str:
     return "\n".join(prompt).strip()
 
 
-def load_problems(dataset_name: str):
+def load_local_jsonl(dataset_name: str, dataset_path: Path):
+    items = []
+    prompt_builder = build_humaneval_prompt if dataset_name == "humaneval" else build_mbpp_prompt
+    with dataset_path.open("r", encoding="utf-8") as f:
+        for line in f:
+            if not line.strip():
+                continue
+            problem = json.loads(line)
+            task_id = str(problem.get("task_id", "")).strip()
+            if not task_id:
+                raise ValueError(f"Missing task_id in {dataset_path}")
+            if dataset_name == "mbpp" and "/" not in task_id:
+                task_id = f"Mbpp/{task_id}"
+            problem["task_id"] = task_id
+            if dataset_name == "mbpp" and "assertion" not in problem and "test_list" in problem:
+                problem["assertion"] = problem["test_list"]
+            messages = [
+                {"role": "system", "content": CODE_SYSTEM_PROMPT},
+                {"role": "user", "content": prompt_builder(problem)},
+            ]
+            items.append({"task_id": task_id, "problem": problem, "messages": messages})
+    return items
+
+
+def load_evalplus_problems(dataset_name: str):
+    try:
+        from evalplus.data import get_human_eval_plus, get_mbpp_plus
+    except ImportError as exc:
+        raise ImportError(
+            f"Local dataset file for '{dataset_name}' was not found and evalplus is not installed. "
+            f"Either place the JSONL under {LOCAL_CODE_EVAL_ROOT} or install evalplus."
+        ) from exc
     if dataset_name == "humaneval":
         problems = get_human_eval_plus()
         prompt_builder = build_humaneval_prompt
@@ -85,6 +117,15 @@ def load_problems(dataset_name: str):
         ]
         items.append({"task_id": task_id, "problem": problem, "messages": messages})
     return items
+
+
+def load_problems(dataset_name: str, dataset_path: str | None = None):
+    if dataset_name not in {"humaneval", "mbpp"}:
+        raise ValueError(f"Unsupported dataset: {dataset_name}")
+    candidate_path = Path(dataset_path) if dataset_path else LOCAL_DATASET_PATHS[dataset_name]
+    if candidate_path.exists():
+        return load_local_jsonl(dataset_name, candidate_path)
+    return load_evalplus_problems(dataset_name)
 
 
 def extract_completion(response_text: str) -> tuple[str, dict]:
@@ -105,6 +146,12 @@ def parse_args():
     parser = argparse.ArgumentParser(description="Generate code completions for EvalPlus HumanEval/MBPP.")
     parser.add_argument("--model_path", type=str, required=True, help="Trained model path")
     parser.add_argument("--dataset", type=str, required=True, choices=["humaneval", "mbpp"], help="Evaluation benchmark")
+    parser.add_argument(
+        "--dataset_path",
+        type=str,
+        default=None,
+        help="Optional local JSONL path. If unset, the script first checks repo-local benchmark files before falling back to evalplus.",
+    )
     parser.add_argument("--output_dir", type=str, required=True, help="Output directory")
     parser.add_argument("--prompt_style", type=str, default="plain", choices=["plain", "xml"], help="Prompt format used at eval time.")
     parser.add_argument("--temperature", type=float, default=0.0, help="Sampling temperature")
@@ -116,7 +163,7 @@ def parse_args():
 
 def main():
     args = parse_args()
-    items = load_problems(args.dataset)
+    items = load_problems(args.dataset, args.dataset_path)
     if args.prompt_style == "plain":
         for item in items:
             item["messages"] = [

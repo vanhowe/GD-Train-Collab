@@ -35,6 +35,20 @@
     "sha256": "99d8bab4c443050e5bb4bc339f709de8bcccf81cb83e15ef8d53369c5d8dc495"
   },
   {
+    "domain": "code",
+    "key": "eval_humaneval",
+    "src": "hf://datasets/evalplus/humanevalplus/test.jsonl",
+    "dst": "data/packages/code/eval/humanevalplus_eval.jsonl",
+    "sha256": "9a572f575d279be54a793056a984ca53c23b7f83a26f993450e0f18c7e9b2c80"
+  },
+  {
+    "domain": "code",
+    "key": "eval_mbpp",
+    "src": "hf://datasets/evalplus/mbppplus/data/test-00000-of-00001-d5781c9c51e02795.parquet",
+    "dst": "data/packages/code/eval/mbppplus_eval.jsonl",
+    "sha256": "6b138344a97e2f2269ce3e479fc92f4b7d62419024c252a5ff8ff09c3e4a5394"
+  },
+  {
     "domain": "medical",
     "key": "train_raw",
     "src": "/root/Self-Distillation-main/data/asft_medical_data/train_data/medmcqa_100k_sdft.jsonl",

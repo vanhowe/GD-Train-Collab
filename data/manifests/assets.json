@@ -9,8 +9,8 @@
     },
     "code": {
       "train_source": "data/packages/code/train/code_100k_source.jsonl",
-      "eval_humaneval": "evalplus",
-      "eval_mbpp": "evalplus"
+      "eval_humaneval": "data/packages/code/eval/humanevalplus_eval.jsonl",
+      "eval_mbpp": "data/packages/code/eval/mbppplus_eval.jsonl"
     },
     "medical": {
       "train_raw": "data/packages/medical/train/medmcqa_100k_sdft.jsonl",
